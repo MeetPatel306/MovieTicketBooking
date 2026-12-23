@@ -186,11 +186,19 @@ Frontend runs at: `http://localhost:5173`
 
 ```env
 MONGO_URI=mongodb+srv://<username>:<password>@cluster0.mbyt2md.mongodb.net/movieproject?retryWrites=true&w=majority
-JWT_SECRET=moviebookingsecret
+JWT_SECRET=<a long random string, at least 32 characters>
 FRONTEND_URLS=http://localhost:5173,http://127.0.0.1:5173,https://movie-ticket-booking-liart-beta.vercel.app
 PORT=5000
 NODE_ENV=development
 ```
+
+Create a random `JWT_SECRET` with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+The server will not start without it. `FRONTEND_URLS` is the exact list of sites allowed to call the API from a browser.
 
 ### Frontend — create `.env` in root
 
@@ -208,22 +216,29 @@ Base URL: `https://movieticketbooking-2.onrender.com/api`
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/signup` | Create a new user account |
-| POST | `/login` | Authenticate user and log login activity |
-| GET | `/profile/:email` | Fetch user profile by email |
+| POST | `/signup` | Create a new user account, returns a login token |
+| POST | `/login` | Check email and password, returns a login token |
+| GET | `/profile` | The logged-in user's own profile 🔒 |
+
+🔒 = needs the header `Authorization: Bearer <token>`. These routes only ever return the logged-in user's own data.
 
 ### Booking
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/create-booking` | Create booking + payment with seat conflict check |
-| POST | `/get-show-bookings` | Fetch all bookings for a specific show |
+| POST | `/create-booking` | Create booking + payment with seat conflict check 🔒 |
+| POST | `/get-show-bookings` | Taken seats for a show (seat names only) |
 | POST | `/check-seat-availability` | Check if requested seats are available |
-| GET | `/user-bookings/:login_name` | Fetch all bookings for a user |
-| GET | `/booking-details/:bookingId` | Get booking and payment details |
-| GET | `/payment-details/:bookingId` | Fetch safe payment metadata |
-| GET | `/booking-stats/:login_name` | Get booking statistics for a user |
-| PATCH | `/cancel-booking/:bookingId` | Cancel a booking |
+| GET | `/user-bookings` | The logged-in user's bookings 🔒 |
+| GET | `/booking-details/:bookingId` | One of your bookings, with masked payment info 🔒 |
+| GET | `/payment-details/:bookingId` | Masked payment info for one of your bookings 🔒 |
+| PATCH | `/update-download-status/:bookingId` | Mark one of your tickets as downloaded 🔒 |
+| GET | `/booking-stats` | Your booking statistics 🔒 |
+| PATCH | `/cancel-booking/:bookingId` | Cancel one of your bookings 🔒 |
+
+### Payments are a demo
+
+No real payment is made. The card number, expiry date and CVV are checked for format and then thrown away; only the last 4 digits of the card are saved. Use the test card `4111 1111 1111 1111`.
 
 ### Health Check
 
@@ -249,6 +264,8 @@ npm run lint       # Run ESLint
 ```bash
 npm start          # Start with node
 npm run dev        # Start with nodemon (hot reload)
+npm run clean-sensitive-data            # One-time clean-up of old stored card data (dry run)
+npm run clean-sensitive-data -- --apply # ...and actually clean it
 ```
 
 ---

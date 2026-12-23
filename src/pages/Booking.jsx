@@ -1,4 +1,3 @@
-import axios from 'axios';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -11,7 +10,7 @@ import {
 } from '@heroicons/react/24/solid';
 import { useMovies } from '../contexts/MovieContext';
 import { useAuth } from '../contexts/AuthContext';
-import { API_URL } from '../config/api';
+import { api } from '../config/api';
 
 const Booking = () => {
   const { movieId } = useParams();
@@ -72,10 +71,9 @@ const Booking = () => {
 
   // Get user bookings from database
   const getUserBookings = async () => {
-    const userName = user?.name?.trim();
-    if (!userName) return [];
+    if (!user) return [];
     try {
-      const res = await axios.get(`${API_URL}/user-bookings/${encodeURIComponent(userName)}`);
+      const res = await api.get('/user-bookings');
       if (res.data.success) {
         return res.data.data;
       }
@@ -91,7 +89,7 @@ const Booking = () => {
     
     try {
       setLoadingSeats(true);
-      const res = await axios.post(`${API_URL}/get-show-bookings`, {
+      const res = await api.post('/get-show-bookings', {
         moviename: movieTitle,
         theater: theaterName,
         date: showDate,
@@ -112,7 +110,7 @@ const Booking = () => {
   // Load user bookings on component mount
   useEffect(() => {
     const loadUserBookings = async () => {
-      if (user?.name) {
+      if (user) {
         const bookings = await getUserBookings();
         setUserBookings(bookings);
       }
@@ -199,29 +197,25 @@ const Booking = () => {
     const theaterName = theaters.find(t => t.id === selectedTheater)?.name;
     
     // Get current user's seats for this specific show
-    const userBooking = userBookings.find(b => 
-      b.moviename === movie.title &&
-      b.theater === theaterName &&
-      b.date === selectedDate &&
-      b.time === selectedTime
-    );
-    const userSeats = userBooking ? userBooking.selectedseatname : [];
+    const userSeats = userBookings
+      .filter(b =>
+        b.status !== 'cancelled' &&
+        b.moviename === movie.title &&
+        b.theater === theaterName &&
+        b.date === selectedDate &&
+        b.time === selectedTime
+      )
+      .flatMap(b => b.selectedseatname || []);
     
-    // Get all seats booked by other users for this show
-    const otherSeats = [];
+    // The server only says which seats are taken, not who took them.
+    // Any taken seat that is not one of the user's own belongs to someone else.
     const allBookedSeats = [];
-    
     allBookings.forEach(booking => {
       if (booking.selectedseatname && Array.isArray(booking.selectedseatname)) {
-        booking.selectedseatname.forEach(seat => {
-          allBookedSeats.push(seat);
-          // If it's not current user's booking, add to other seats
-          if (booking.login_name !== user.name) {
-            otherSeats.push(seat);
-          }
-        });
+        allBookedSeats.push(...booking.selectedseatname);
       }
     });
+    const otherSeats = allBookedSeats.filter(seat => !userSeats.includes(seat));
     
     return { userSeats, otherSeats, allBookedSeats };
   };
@@ -359,9 +353,8 @@ const Booking = () => {
         return;
       }
 
+      // Who is booking comes from the login token on the server, not from this data.
       const bookingData = {
-        login_name: user.name?.trim(),
-        password: user.password || "default",
         moviename: movie.title,
         selectedseatname: selectedSeats,
         totalseat: selectedSeats.length,
@@ -373,21 +366,23 @@ const Booking = () => {
         paymentDetails: paymentMethod === "card"
           ? { cardNumber, expiry, cvv }
           : { upiId },
-        totalamount: totalAmount,
-        bookingId: `BK${Date.now()}_${(user.name || 'USR').substring(0, 3).toUpperCase()}`
+        totalamount: totalAmount
       };
 
-      console.log('Booking data being sent:', bookingData);
-
-      const res = await axios.post(`${API_URL}/create-booking`, bookingData, {
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
+      const res = await api.post('/create-booking', bookingData);
 
       if (res.data.success) {
-        // Save to localStorage immediately for sync
-        saveToLocalStorage(bookingData);
+        // Save to localStorage immediately for sync (no card details are kept)
+        saveToLocalStorage({
+          moviename: bookingData.moviename,
+          theater: bookingData.theater,
+          date: bookingData.date,
+          time: bookingData.time,
+          selectedseatname: bookingData.selectedseatname,
+          totalamount: res.data.data.payment?.totalamount ?? totalAmount,
+          paymentMethod,
+          bookingId: res.data.data.booking?.bookingId
+        });
         
         // Show success message
         alert("✅ Booking confirmed successfully!");
@@ -866,6 +861,11 @@ const Booking = () => {
                       </label>
                     </div>
                   </div>
+
+                  <p className="text-sm text-yellow-300 bg-yellow-400/10 border border-yellow-400/30 rounded-lg p-3">
+                    Demo payment: no money is taken. Please do not enter a real card. Use the test card
+                    4111 1111 1111 1111, any future expiry (e.g. 12/30) and any 3-digit CVV.
+                  </p>
 
                   {/* Card Payment */}
                   {paymentMethod === 'card' && (

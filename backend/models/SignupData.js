@@ -19,21 +19,15 @@ const signupSchema = new mongoose.Schema({
     required: true,
     minlength: 6
   },
-  otp: {
-    type: String,
-    required: true
-  },
   signupTime: {
     type: Date,
     default: Date.now
   },
+  // Stays false until the server itself has checked the email address
+  // (there is no email sending yet, so nothing sets it to true).
   isVerified: {
     type: Boolean,
-    default: true
-  },
-  otpVerifiedAt: {
-    type: Date,
-    default: Date.now
+    default: false
   },
   profileImage: {
     type: String,
@@ -71,7 +65,6 @@ signupSchema.methods.comparePassword = async function(candidatePassword) {
 };
 
 // Index for better query performance
-signupSchema.index({ email: 1 });
 signupSchema.index({ createdAt: -1 });
 
 const SignupData = mongoose.model('SignupData', signupSchema);

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { TOKEN_KEY } from '../config/api';
 
 const AuthContext = createContext(undefined);
 
@@ -31,7 +32,10 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
-    if (storedUser) {
+    // Users saved by the old version have no login token: ask them to log in again.
+    if (storedUser && !localStorage.getItem(TOKEN_KEY)) {
+      localStorage.removeItem('user');
+    } else if (storedUser) {
       try {
         const parsedUser = JSON.parse(storedUser);
         setUser(normalizeUser(parsedUser));
@@ -42,11 +46,12 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(false);
   }, []);
 
-  // ✅ Login — saves real user from backend
-  const login = async (email, password, userData = null) => {
+  // ✅ Login — saves real user and login token from backend
+  const login = async (email, userData, token) => {
     setIsLoading(true);
     try {
       const resolvedUser = normalizeUser(userData || { email });
+      localStorage.setItem(TOKEN_KEY, token);
       setUser(resolvedUser);
       localStorage.setItem('user', JSON.stringify(resolvedUser));
       return true;
@@ -58,10 +63,11 @@ export const AuthProvider = ({ children }) => {
   };
 
   // ✅ Signup — now accepts real user data from backend and auto logs in
-  const signup = async (name, email, password, userData = null) => {
+  const signup = async (name, email, userData, token) => {
     setIsLoading(true);
     try {
       const resolvedUser = normalizeUser(userData || { name, email });
+      localStorage.setItem(TOKEN_KEY, token);
       setUser(resolvedUser);
       localStorage.setItem('user', JSON.stringify(resolvedUser));
       return true;
@@ -75,6 +81,7 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     setUser(null);
     localStorage.removeItem('user');
+    localStorage.removeItem(TOKEN_KEY);
   };
 
   const updateProfile = (updates = {}) => {

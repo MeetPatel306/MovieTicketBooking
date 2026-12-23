@@ -26,7 +26,6 @@ const Signup = () => {
   const generateOtp = () => {
     const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
     setGeneratedOtp(newOtp);
-    console.log('Generated OTP:', newOtp);
     return newOtp;
   };
 
@@ -106,7 +105,6 @@ const Signup = () => {
         name,
         email,
         password,
-        otp: enteredOtp,
         signupTime: new Date(),
       };
 
@@ -120,7 +118,7 @@ const Signup = () => {
 
       if (response.ok && result?.success) {
         // ✅ Auto login after signup — no need to login again
-        await signup(result.user.name, result.user.email, password, result.user);
+        await signup(result.user.name, result.user.email, result.user, result.token);
         setShowOtpModal(false);
         navigate('/'); // ✅ Go to home after signup
       } else {
@@ -339,7 +337,10 @@ const Signup = () => {
               </div>
 
               <p className="text-gray-300 mb-6 text-center">
-                Enter the 6-digit code sent to your email
+                Demo check: no email is sent. Enter this code to continue:
+              </p>
+              <p className="text-3xl font-mono font-bold tracking-widest text-blue-400 mb-6 text-center">
+                {generatedOtp}
               </p>
 
               <div className="flex justify-center space-x-3 mb-6">

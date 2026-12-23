@@ -5,51 +5,60 @@ const cors = require("cors");
 const mongoose = require("mongoose");
 
 const connectDB = require("./config/database");
+const { getSecret } = require("./middleware/auth");
 const authRoutes = require("./routes/authRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+/* ---------------- CONFIG CHECK ---------------- */
+// Stop at once if the login-token secret is missing or too short.
+try {
+  getSecret();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 /* ---------------- DB CONNECT ---------------- */
 connectDB();
 
 /* ---------------- CORS ---------------- */
+// Only the sites listed in FRONTEND_URLS (comma separated) may call this API from a browser.
+// The old check accepted any address that merely *contained* "vercel.app" or "localhost",
+// so anyone could host a page on their own vercel.app site and call the API.
+const DEFAULT_FRONTEND_URLS = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://movie-ticket-booking-liart-beta.vercel.app",
+];
+
+const allowedOrigins = (process.env.FRONTEND_URLS || DEFAULT_FRONTEND_URLS.join(","))
+  .split(",")
+  .map((url) => url.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Allow requests with no origin (mobile apps, curl, Postman)
-      if (!origin) return callback(null, true);
-
-      // Allow localhost
-      if (origin.includes("localhost") || origin.includes("127.0.0.1")) {
+      // Requests with no origin (curl, Postman, server-to-server) are not browser cross-site calls
+      if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-
-      // Allow ALL Vercel deployments for this project
-      if (origin.includes("vercel.app")) {
-        return callback(null, true);
-      }
-
-      // Allow Render (for internal calls)
-      if (origin.includes("onrender.com")) {
-        return callback(null, true);
-      }
-
-      // Block everything else
       console.log("CORS blocked origin:", origin);
-      return callback(new Error("CORS blocked: " + origin));
+      return callback(null, false);
     },
-    credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
 /* ---------------- MIDDLEWARE ---------------- */
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
-app.set("trust proxy", true);
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+// Render puts one proxy in front of the app
+app.set("trust proxy", 1);
 
 /* Request logs */
 app.use((req, res, next) => {
@@ -93,7 +102,7 @@ app.use((err, req, res, next) => {
     return res.status(409).json({ success: false, message: "Duplicate record" });
   }
 
-  res.status(500).json({ success: false, message: err.message || "Server error" });
+  res.status(500).json({ success: false, message: "Server error" });
 });
 
 /* ---------------- 404 ---------------- */
