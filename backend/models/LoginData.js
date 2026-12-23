@@ -1,21 +1,12 @@
 const mongoose = require('mongoose');
 
+// A log of successful logins. Passwords and codes are never stored here.
 const loginSchema = new mongoose.Schema({
   email: {
     type: String,
     required: true,
     lowercase: true,
     trim: true
-  },
-  password: {
-    type: String,
-    required: false, // FIX: not always sent, login is a log record only
-    default: null
-  },
-  otp: {
-    type: String,
-    required: false, // FIX: make optional so login never fails due to this
-    default: null
   },
   loginTime: {
     type: Date,
@@ -32,10 +23,6 @@ const loginSchema = new mongoose.Schema({
   isSuccessful: {
     type: Boolean,
     default: true
-  },
-  otpVerifiedAt: {
-    type: Date,
-    default: Date.now
   }
 }, {
   timestamps: true,

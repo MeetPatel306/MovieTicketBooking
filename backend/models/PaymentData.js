@@ -1,10 +1,18 @@
 const mongoose = require('mongoose');
 
+// Card numbers, expiry dates and CVVs are never stored.
+// For card payments only the last 4 digits are kept, so a receipt can show "**** 1234".
 const paymentSchema = new mongoose.Schema({
   bookingId: {
     type: String,
     required: true,
     ref: 'BookingData'
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SignupData',
+    required: true,
+    index: true
   },
   login_name: {
     type: String,
@@ -16,69 +24,20 @@ const paymentSchema = new mongoose.Schema({
     enum: ['card', 'upi'],
     required: true
   },
-  // Card payment fields
-  cardnumber: {
+  cardLast4: {
     type: String,
+    match: /^\d{4}$/,
     required: function() {
       return this.paymentMethod === 'card';
-    },
-    validate: {
-      validator: function(v) {
-        if (this.paymentMethod === 'card') {
-          return /^\d{16}$/.test(v.replace(/\s/g, '')); // 16 digits for card
-        }
-        return true;
-      },
-      message: 'Card number must be 16 digits'
     }
   },
-  expirydate: {
-    type: String,
-    required: function() {
-      return this.paymentMethod === 'card';
-    },
-    validate: {
-      validator: function(v) {
-        if (this.paymentMethod === 'card') {
-          return /^(0[1-9]|1[0-2])\/\d{2}$/.test(v); // MM/YY format
-        }
-        return true;
-      },
-      message: 'Expiry date must be in MM/YY format'
-    }
-  },
-  cvv: {
-    type: String,
-    required: function() {
-      return this.paymentMethod === 'card';
-    },
-    validate: {
-      validator: function(v) {
-        if (this.paymentMethod === 'card') {
-          return /^\d{3}$/.test(v); // 3 digits for CVV
-        }
-        return true;
-      },
-      message: 'CVV must be 3 digits'
-    }
-  },
-  // UPI payment field
   upiid: {
     type: String,
     required: function() {
       return this.paymentMethod === 'upi';
     },
-    validate: {
-      validator: function(v) {
-        if (this.paymentMethod === 'upi') {
-          return /^[\w\.-]+@[\w\.-]+$/.test(v); // Basic UPI ID format
-        }
-        return true;
-      },
-      message: 'Invalid UPI ID format'
-    }
+    match: [/^[\w.-]+@[\w.-]+$/, 'Invalid UPI ID format']
   },
-  // Common fields
   totalamount: {
     type: Number,
     required: true,
@@ -103,13 +62,11 @@ const paymentSchema = new mongoose.Schema({
     default: Date.now
   }
 }, {
-  timestamps: true // This adds createdAt and updatedAt automatically
+  timestamps: true
 });
 
-// Create indexes for faster queries
 paymentSchema.index({ bookingId: 1 });
-paymentSchema.index({ login_name: 1, paymentDate: -1 });
-paymentSchema.index({ transactionId: 1 });
+paymentSchema.index({ userId: 1, paymentDate: -1 });
 
 const PaymentData = mongoose.model('PaymentData', paymentSchema);
 
