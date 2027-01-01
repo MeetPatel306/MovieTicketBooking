@@ -23,7 +23,6 @@ const Login = () => {
   const generateOtp = () => {
     const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
     setGeneratedOtp(newOtp);
-    console.log('Generated OTP:', newOtp);
     return newOtp;
   };
 
@@ -91,7 +90,6 @@ const Login = () => {
       const loginData = {
         email,
         password,
-        otp: enteredOtp,
         loginTime: new Date(),
       };
 
@@ -105,7 +103,7 @@ const Login = () => {
 
       if (response.ok && result?.success) {
         // ✅ Save user in context and localStorage
-        await login(email, password, result.user);
+        await login(email, result.user, result.token);
         setShowOtpModal(false);
         navigate('/'); // ✅ Go to movies page after login
       } else {
@@ -280,7 +278,10 @@ const Login = () => {
               </div>
 
               <p className="text-gray-300 mb-6 text-center">
-                Enter the 6-digit code sent to your email
+                Demo check: no email is sent. Enter this code to continue:
+              </p>
+              <p className="text-3xl font-mono font-bold tracking-widest text-blue-400 mb-6 text-center">
+                {generatedOtp}
               </p>
 
               <div className="flex justify-center space-x-3 mb-6">

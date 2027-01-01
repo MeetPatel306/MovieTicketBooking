@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { motion } from 'framer-motion';
 import { 
   EnvelopeIcon, 
@@ -11,7 +10,7 @@ import {
   ArrowDownTrayIcon
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
-import { API_URL } from '../config/api';
+import { api } from '../config/api';
 
 const Profile = () => {
   const { user, logout, updateProfile } = useAuth();
@@ -60,14 +59,13 @@ const Profile = () => {
 
   // Fetch user bookings from database
   const fetchUserBookingsFromDB = async () => {
-    const userName = user?.name?.trim();
-    if (!userName) return [];
+    if (!user) return [];
     
     try {
-      const res = await axios.get(`${API_URL}/user-bookings/${userName}`);
+      const res = await api.get('/user-bookings');
       if (res.data.success) {
         return res.data.data.map(booking => ({
-          bookingId: booking._id || `BK${Date.now()}`,
+          bookingId: booking.bookingId || booking._id,
           movie: booking.moviename,
           theater: booking.theater,
           location: getTheaterLocation(booking.theater),
@@ -76,7 +74,7 @@ const Profile = () => {
           seats: booking.selectedseatname || [],
           totalAmount: booking.totalamount || (booking.selectedseatname?.length || 0) * ticketPrice,
           bookingDate: booking.createdAt || new Date().toISOString(),
-          status: 'confirmed',
+          status: booking.status || 'confirmed',
           paymentMethod: booking.paymentMethod || 'card'
         }));
       }

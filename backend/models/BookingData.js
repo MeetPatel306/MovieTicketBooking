@@ -1,14 +1,18 @@
 const mongoose = require('mongoose');
 
 const bookingSchema = new mongoose.Schema({
+  // The account that owns this booking (from the login token, never from the request body)
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'SignupData',
+    required: true,
+    index: true
+  },
+  // Display name only. Not used to decide who can see the booking.
   login_name: {
     type: String,
     required: true,
     trim: true
-  },
-  password: {
-    type: String,
-    required: true
   },
   moviename: {
     type: String,
@@ -66,8 +70,7 @@ const bookingSchema = new mongoose.Schema({
 });
 
 // Create index for faster queries
-bookingSchema.index({ login_name: 1, bookingDate: -1 });
-bookingSchema.index({ bookingId: 1 });
+bookingSchema.index({ userId: 1, bookingDate: -1 });
 
 const BookingData = mongoose.model('BookingData', bookingSchema);
 

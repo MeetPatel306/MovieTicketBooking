@@ -2,21 +2,49 @@ const express = require('express');
 const router = express.Router();
 const LoginData = require('../models/LoginData');
 const SignupData = require('../models/SignupData');
+const { signToken, requireAuth } = require('../middleware/auth');
+
+// Only these user fields are ever sent back to the browser.
+function publicUser(user) {
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    signupTime: user.signupTime,
+    createdAt: user.createdAt,
+    lastLogin: user.lastLogin,
+    isVerified: user.isVerified,
+    profileImage: user.profileImage
+  };
+}
+
+// Request values must be plain strings (blocks things like {"$ne": null}).
+function asString(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
 
 // Signup Route
 router.post('/signup', async (req, res) => {
   try {
-    const { name, email, password, otp, signupTime } = req.body;
+    const name = asString(req.body.name);
+    const email = asString(req.body.email).toLowerCase();
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!name || !email || !password || !otp) {
+    if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'All fields are required: name, email, password, otp'
+        message: 'All fields are required: name, email, password'
       });
     }
 
-    // Check if user already exists
-    const existingUser = await SignupData.findOne({ email: email.toLowerCase() });
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long'
+      });
+    }
+
+    const existingUser = await SignupData.findOne({ email });
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -24,27 +52,16 @@ router.post('/signup', async (req, res) => {
       });
     }
 
-    // Create new user
-    const newUser = new SignupData({
-      name,
-      email,
-      password,
-      otp,
-      signupTime: signupTime || new Date(),
-      isVerified: true,
-      otpVerifiedAt: new Date()
-    });
-
+    // Any "otp" or "isVerified" sent by the browser is ignored:
+    // the server has not checked the email address, so the account is not verified.
+    const newUser = new SignupData({ name, email, password });
     await newUser.save();
-
-    // Remove password from response
-    const userResponse = newUser.toObject();
-    delete userResponse.password;
 
     res.status(201).json({
       success: true,
       message: 'Account created successfully',
-      user: userResponse
+      user: publicUser(newUser),
+      token: signToken(newUser)
     });
 
   } catch (error) {
@@ -59,68 +76,51 @@ router.post('/signup', async (req, res) => {
 
     res.status(500).json({
       success: false,
-      message: 'Server error during signup',
-      error: error.message
+      message: 'Server error during signup'
     });
   }
 });
 
-// Login Route  ← THIS WAS BROKEN BEFORE (duplicate variable declarations)
+// Login Route
 router.post('/login', async (req, res) => {
   try {
-    const { email, password, otp, loginTime } = req.body;
+    const email = asString(req.body.email).toLowerCase();
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!email || !password || !otp) {
+    if (!email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Email, password, and OTP are required'
+        message: 'Email and password are required'
       });
     }
 
-    // Find user in signup collection
-    const user = await SignupData.findOne({ email: email.toLowerCase() });
-    if (!user) {
+    const user = await SignupData.findOne({ email });
+    // Same message whether the email or the password is wrong,
+    // so the login form cannot be used to find out who has an account.
+    if (!user || !(await user.comparePassword(password))) {
       return res.status(400).json({
         success: false,
-        message: 'User not found. Please sign up first.'
+        message: 'Invalid email or password'
       });
     }
 
-    // Verify password using the method defined in SignupData model
-    const isPasswordValid = await user.comparePassword(password);
-    if (!isPasswordValid) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid credentials'
-      });
-    }
-
-    // Save login record
-    const loginRecord = new LoginData({
+    // Keep a simple login log. The password is NOT saved.
+    const loginRecord = await LoginData.create({
       email,
-      password: password, // stored as-is (LoginData schema requires it)
-      otp,
-      loginTime: loginTime || new Date(),
+      loginTime: new Date(),
       ipAddress: req.ip,
       userAgent: req.get('User-Agent'),
-      isSuccessful: true,
-      otpVerifiedAt: new Date()
+      isSuccessful: true
     });
 
-    await loginRecord.save();
-
-    // Update last login in user record
     user.lastLogin = new Date();
     await user.save();
-
-    // Remove password from response
-    const userResponse = user.toObject();
-    delete userResponse.password;
 
     res.status(200).json({
       success: true,
       message: 'Login successful',
-      user: userResponse,
+      user: publicUser(user),
+      token: signToken(user),
       loginId: loginRecord._id
     });
 
@@ -128,84 +128,26 @@ router.post('/login', async (req, res) => {
     console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: 'Server error during login',
-      error: error.message
+      message: 'Server error during login'
     });
   }
 });
 
-// Get all login records (for admin)
-router.get('/login-records', async (req, res) => {
+// The logged-in user's own profile.
+// (The old open routes /login-records, /users and /profile/:email were removed:
+// they let anyone on the internet list every user and login.)
+router.get('/profile', requireAuth, async (req, res) => {
   try {
-    const loginRecords = await LoginData.find()
-      .sort({ loginTime: -1 })
-      .limit(100);
-
-    res.status(200).json({
-      success: true,
-      records: loginRecords,
-      count: loginRecords.length
-    });
-
-  } catch (error) {
-    console.error('Error fetching login records:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: error.message
-    });
-  }
-});
-
-// Get all users (for admin)
-router.get('/users', async (req, res) => {
-  try {
-    const users = await SignupData.find()
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .limit(100);
-
-    res.status(200).json({
-      success: true,
-      users: users,
-      count: users.length
-    });
-
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: error.message
-    });
-  }
-});
-
-// Get user profile
-router.get('/profile/:email', async (req, res) => {
-  try {
-    const { email } = req.params;
-    
-    const user = await SignupData.findOne({ email }).select('-password');
+    const user = await SignupData.findById(req.user.id);
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
+      return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    res.status(200).json({
-      success: true,
-      user: user
-    });
+    res.status(200).json({ success: true, user: publicUser(user) });
 
   } catch (error) {
     console.error('Error fetching user profile:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: 'Server error' });
   }
 });
 
