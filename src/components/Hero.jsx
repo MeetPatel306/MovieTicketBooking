@@ -6,9 +6,8 @@ export default function Hero({ movie, children }) {
   return (
     <section className="relative isolate lg:flex lg:min-h-[36rem] lg:items-end">
       <div className="relative -z-10 h-60 overflow-hidden sm:h-96 lg:absolute lg:inset-y-0 lg:right-0 lg:left-1/4 lg:h-auto">
-        <Scene key={movie.id} movie={movie} className="absolute inset-0" />
-        <div className="absolute -inset-px bg-linear-to-t from-hall via-hall/20 to-transparent" />
-        <div className="absolute -inset-px hidden bg-linear-to-r from-hall via-hall/60 via-25% to-transparent to-55% lg:block" />
+        {/* The clip drops the faded edge pixels, which show as a line on scaled screens. */}
+        <Scene key={movie.id} movie={movie} className="absolute inset-0 mask-b-from-40% [clip-path:inset(0_0_2px)] lg:mask-l-from-45% lg:[clip-path:inset(0_0_2px_2px)]" />
       </div>
       <div className="page -mt-12 pb-10 lg:mt-0 lg:pt-24">
         <h1 className="max-w-2xl text-4xl sm:text-6xl">{movie.title}</h1>
