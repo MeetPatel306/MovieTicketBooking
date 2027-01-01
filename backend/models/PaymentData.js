@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 // Card numbers, expiry dates and CVVs are never stored.
 // For card payments only the last 4 digits are kept, so a receipt can show "**** 1234".
@@ -70,4 +70,4 @@ paymentSchema.index({ userId: 1, paymentDate: -1 });
 
 const PaymentData = mongoose.model('PaymentData', paymentSchema);
 
-module.exports = PaymentData;
+export default PaymentData;

@@ -1,419 +1,152 @@
-const express = require('express');
-const crypto = require('crypto');
-const mongoose = require('mongoose');
-const router = express.Router();
-const BookingData = require('../models/BookingData');
-const PaymentData = require('../models/PaymentData');
-const { requireAuth } = require('../middleware/auth');
+import crypto from 'node:crypto';
+import express from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import { asString, HttpError } from '../middleware/errors.js';
+import BookingData from '../models/BookingData.js';
+import PaymentData from '../models/PaymentData.js';
+import { MAX_SEATS, movies, SEAT_ROWS, SEATS_PER_ROW, theaters, TICKET_PRICE } from '../shared/catalog.js';
+import { bookingDates, isBookable, isCancellable, isReleased, showStart } from '../shared/shows.js';
 
-// Price is decided by the server, not by the browser.
-const TICKET_PRICE = 500;
-const MAX_SEATS_PER_BOOKING = 8;
-const SEAT_PATTERN = /^[A-H](10|[1-9])$/;
+const router = express.Router();
+
+const SEATS = new Set(SEAT_ROWS.flatMap((row) => Array.from({ length: SEATS_PER_ROW }, (_, i) => `${row}${i + 1}`)));
 
 // Only these booking fields are ever sent back to the browser.
 const BOOKING_FIELDS =
-  'bookingId login_name moviename selectedseatname totalseat ticket theater time date ticketdownload bookingDate status createdAt';
+  '-_id bookingId moviename selectedseatname theater time date bookingDate status';
 
-// Request values must be plain strings (blocks things like {"$ne": null}).
-function asString(value) {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function showFrom(body) {
-  return {
+// The show must really exist: a film that is out, at a cinema that runs that time.
+function readShow(body) {
+  const show = {
     moviename: asString(body.moviename),
     theater: asString(body.theater),
     date: asString(body.date),
-    time: asString(body.time)
+    time: asString(body.time),
   };
+  const movie = movies.find((m) => m.title === show.moviename);
+  const theater = theaters.find((t) => t.name === show.theater);
+  if (!movie || !isReleased(movie, show.date) || !theater?.showtimes.includes(show.time) || !showStart(show.date, show.time)) {
+    throw new HttpError(400, 'This show does not exist. Choose another film, cinema, date or time.');
+  }
+  return show;
 }
 
-function hasFullShow(show) {
-  return Boolean(show.moviename && show.theater && show.date && show.time);
-}
-
-async function bookedSeatsFor(show) {
-  const bookings = await BookingData.find({ ...show, status: 'confirmed' }).select('selectedseatname');
-  return bookings.flatMap(b => (Array.isArray(b.selectedseatname) ? b.selectedseatname : []));
+async function bookedSeats(show) {
+  const bookings = await BookingData.find({ ...show, status: 'confirmed' }).select('selectedseatname').lean();
+  return bookings.flatMap((b) => b.selectedseatname);
 }
 
 // Checks the card or UPI details and returns only what may be stored.
 // Full card number, expiry date and CVV are checked here and then thrown away.
-function safePaymentFields(paymentMethod, details = {}) {
-  if (paymentMethod === 'card') {
-    const cardNumber = asString(details.cardNumber).replace(/[\s-]/g, '');
-    const expiry = asString(details.expiry);
-    const cvv = asString(details.cvv);
-
-    if (!/^\d{16}$/.test(cardNumber)) return { error: 'Card number must be 16 digits' };
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) return { error: 'Expiry date must be in MM/YY format' };
-    if (!/^\d{3}$/.test(cvv)) return { error: 'CVV must be 3 digits' };
-
-    return { fields: { cardLast4: cardNumber.slice(-4) } };
+function readPayment(method, details) {
+  if (method === 'card') {
+    const cardNumber = asString(details?.cardNumber).replace(/[\s-]/g, '');
+    const expiry = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(asString(details?.expiry));
+    if (!/^\d{16}$/.test(cardNumber)) throw new HttpError(400, 'Card number must be 16 digits');
+    if (!expiry) throw new HttpError(400, 'Expiry date must look like 08/29');
+    // A card is good through its expiry month; Date.UTC months start at 0, so this is the 1st of the month after.
+    if (Date.UTC(2000 + Number(expiry[2]), Number(expiry[1]), 1) <= Date.now()) {
+      throw new HttpError(400, 'This card has expired');
+    }
+    if (!/^\d{3}$/.test(asString(details?.cvv))) throw new HttpError(400, 'CVV must be 3 digits');
+    return { paymentMethod: 'card', cardLast4: cardNumber.slice(-4) };
   }
-
-  if (paymentMethod === 'upi') {
-    const upiid = asString(details.upiId);
-    if (!/^[\w.-]+@[\w.-]+$/.test(upiid)) return { error: 'Invalid UPI ID format' };
-    return { fields: { upiid } };
+  if (method === 'upi') {
+    const upiid = asString(details?.upiId);
+    if (upiid.length > 100 || !/^[\w.-]+@[\w.-]+$/.test(upiid)) throw new HttpError(400, 'UPI ID must look like name@bank');
+    return { paymentMethod: 'upi', upiid };
   }
-
-  return { error: 'Payment method must be card or upi' };
+  throw new HttpError(400, 'Choose card or UPI');
 }
 
-function maskedPayment(payment) {
-  if (!payment) return null;
+const seatsTaken = (seats) =>
+  new HttpError(409, `Just booked by someone else: ${seats.join(', ')}. Choose other seats.`, { conflictSeats: seats });
 
-  const safe = {
-    transactionId: payment.transactionId,
-    paymentMethod: payment.paymentMethod,
-    totalamount: payment.totalamount,
-    currency: payment.currency,
-    paymentStatus: payment.paymentStatus,
-    paymentDate: payment.paymentDate
-  };
-
-  if (payment.paymentMethod === 'card' && payment.cardLast4) {
-    safe.cardnumber = '**** **** **** ' + payment.cardLast4;
-  }
-
-  if (payment.paymentMethod === 'upi' && payment.upiid) {
-    const [name, bank] = payment.upiid.split('@');
-    safe.upiid = name.slice(0, 3) + '***@' + bank;
-  }
-
-  return safe;
-}
-
-// Finds a booking only if it belongs to the logged-in user.
-function findOwnBooking(req) {
-  return BookingData.findOne({ bookingId: asString(req.params.bookingId), userId: req.user.id });
-}
-
-/* ------------------------------------------------------------------ */
-/* Public: seat availability. Returns seat names only, never who booked */
-/* them or their booking IDs.                                          */
-/* ------------------------------------------------------------------ */
-
+// Public: seat names only, never who booked them.
 router.post('/get-show-bookings', async (req, res) => {
-  try {
-    const show = showFrom(req.body);
-    if (!hasFullShow(show)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: moviename, theater, date, time'
-      });
-    }
-
-    const bookings = await BookingData.find({ ...show, status: 'confirmed' }).select('selectedseatname -_id');
-
-    res.status(200).json({
-      success: true,
-      count: bookings.length,
-      data: bookings,
-      show
-    });
-
-  } catch (error) {
-    console.error('Get show bookings error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch show bookings' });
-  }
+  res.json({ success: true, bookedSeats: await bookedSeats(readShow(req.body)) });
 });
-
-router.post('/check-seat-availability', async (req, res) => {
-  try {
-    const show = showFrom(req.body);
-    if (!hasFullShow(show)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: moviename, theater, date, time'
-      });
-    }
-
-    const bookedSeats = await bookedSeatsFor(show);
-    const requested = Array.isArray(req.body.requestedSeats) ? req.body.requestedSeats : [];
-    const unavailableSeats = requested.filter(seat => bookedSeats.includes(seat));
-
-    res.status(200).json({
-      success: true,
-      data: {
-        bookedSeats,
-        unavailableSeats,
-        isAvailable: unavailableSeats.length === 0,
-        totalBookedSeats: bookedSeats.length,
-        show
-      }
-    });
-
-  } catch (error) {
-    console.error('Check seat availability error:', error);
-    res.status(500).json({ success: false, message: 'Failed to check seat availability' });
-  }
-});
-
-/* ------------------------------------------------------------------ */
-/* Everything below needs a logged-in user and only touches that       */
-/* user's own bookings.                                                */
-/* ------------------------------------------------------------------ */
 
 router.post('/create-booking', requireAuth, async (req, res) => {
+  const show = readShow(req.body);
+  if (!bookingDates().includes(show.date)) throw new HttpError(400, 'Booking is open for the next 7 days only');
+  if (!isBookable(show.date, show.time)) throw new HttpError(400, 'Booking for this show has closed. Choose a later one.');
+
+  const seats = Array.isArray(req.body.selectedseatname) ? req.body.selectedseatname : [];
+  if (!seats.length || seats.length > MAX_SEATS || new Set(seats).size !== seats.length || !seats.every((s) => SEATS.has(s))) {
+    throw new HttpError(400, `Choose between 1 and ${MAX_SEATS} seats`);
+  }
+  const payment = readPayment(req.body.paymentMethod, req.body.paymentDetails);
+
+  const takenSeats = async () => {
+    const taken = await bookedSeats(show);
+    return seats.filter((seat) => taken.includes(seat));
+  };
+  const conflicts = await takenSeats();
+  if (conflicts.length) throw seatsTaken(conflicts);
+
+  const code = () => Date.now() + crypto.randomBytes(4).toString('hex').toUpperCase();
+  const owner = { userId: req.user.id, login_name: req.user.name, bookingId: `BK${code()}` };
+  let booking;
   try {
-    const show = showFrom(req.body);
-    const seats = Array.isArray(req.body.selectedseatname) ? req.body.selectedseatname : [];
-    const { paymentMethod, paymentDetails } = req.body;
-
-    if (!hasFullShow(show)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: moviename, theater, date, time'
-      });
-    }
-
-    const uniqueSeats = [...new Set(seats)];
-    if (
-      uniqueSeats.length === 0 ||
-      uniqueSeats.length !== seats.length ||
-      uniqueSeats.length > MAX_SEATS_PER_BOOKING ||
-      !uniqueSeats.every(seat => typeof seat === 'string' && SEAT_PATTERN.test(seat))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: `Choose between 1 and ${MAX_SEATS_PER_BOOKING} valid seats`
-      });
-    }
-
-    // Check the payment details first, so a bad card never leaves a half-made booking.
-    const payment = safePaymentFields(paymentMethod, paymentDetails);
-    if (payment.error) {
-      return res.status(400).json({ success: false, message: payment.error });
-    }
-
-    const bookedSeats = await bookedSeatsFor(show);
-    const conflictSeats = uniqueSeats.filter(seat => bookedSeats.includes(seat));
-    if (conflictSeats.length > 0) {
-      return res.status(400).json({
-        success: false,
-        message: `Seats already booked: ${conflictSeats.join(', ')}. Please select different seats.`,
-        conflictSeats
-      });
-    }
-
-    const randomPart = () => crypto.randomBytes(4).toString('hex').toUpperCase();
-    const bookingId = 'BK' + Date.now() + randomPart();
-    const transactionId = 'TXN' + Date.now() + randomPart();
-    const totalamount = uniqueSeats.length * TICKET_PRICE;
-
-    const savedBooking = await BookingData.create({
-      userId: req.user.id,
-      login_name: req.user.name,
+    booking = await BookingData.create({
+      ...owner,
       ...show,
-      selectedseatname: uniqueSeats,
-      totalseat: uniqueSeats.length,
-      ticket: uniqueSeats.length,
-      bookingId,
-      ticketdownload: 'no',
-      status: 'confirmed'
+      showAt: showStart(show.date, show.time),
+      selectedseatname: seats,
+      totalseat: seats.length,
+      ticket: seats.length,
     });
-
-    const savedPayment = await PaymentData.create({
-      bookingId,
-      userId: req.user.id,
-      login_name: req.user.name,
-      paymentMethod,
-      ...payment.fields,
-      totalamount,
-      transactionId,
-      paymentStatus: 'completed'
-    });
-
-    const booking = await BookingData.findById(savedBooking._id).select(BOOKING_FIELDS);
-
-    res.status(201).json({
-      success: true,
-      message: 'Booking and payment created successfully',
-      data: {
-        booking,
-        payment: maskedPayment(savedPayment)
-      }
-    });
-
   } catch (error) {
-    console.error('Booking creation error:', error);
-    res.status(500).json({ success: false, message: 'Failed to create booking' });
+    // Someone took a seat between the check above and this save; the unique index caught it.
+    if (error.code === 11000) {
+      const taken = await takenSeats();
+      throw seatsTaken(taken.length ? taken : seats);
+    }
+    throw error;
   }
+
+  try {
+    await PaymentData.create({
+      ...owner,
+      ...payment,
+      totalamount: seats.length * TICKET_PRICE,
+      transactionId: `TXN${code()}`,
+    });
+  } catch (error) {
+    await BookingData.deleteOne({ _id: booking._id }); // never keep seats without a payment
+    throw error;
+  }
+
+  res.status(201).json({ success: true, bookingId: booking.bookingId });
 });
 
-// The logged-in user's bookings (newest first).
 router.get('/user-bookings', requireAuth, async (req, res) => {
-  try {
-    const bookings = await BookingData.find({ userId: req.user.id })
-      .select(BOOKING_FIELDS)
-      .sort({ bookingDate: -1 })
-      .limit(50)
-      .lean();
+  const bookings = await BookingData.find({ userId: req.user.id })
+    .select(BOOKING_FIELDS)
+    .sort({ bookingDate: -1 })
+    .limit(50)
+    .lean();
+  const payments = await PaymentData.find({ bookingId: { $in: bookings.map((b) => b.bookingId) } })
+    .select('bookingId totalamount')
+    .lean();
+  const paid = new Map(payments.map((p) => [p.bookingId, p.totalamount]));
 
-    const payments = await PaymentData.find({
-      userId: req.user.id,
-      bookingId: { $in: bookings.map(b => b.bookingId) }
-    }).select('bookingId totalamount paymentMethod').lean();
-
-    const paymentByBooking = new Map(payments.map(p => [p.bookingId, p]));
-    const data = bookings.map(b => ({
-      ...b,
-      totalamount: paymentByBooking.get(b.bookingId)?.totalamount,
-      paymentMethod: paymentByBooking.get(b.bookingId)?.paymentMethod
-    }));
-
-    res.status(200).json({ success: true, count: data.length, data });
-
-  } catch (error) {
-    console.error('Get bookings error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch bookings' });
-  }
-});
-
-router.get('/booking-details/:bookingId', requireAuth, async (req, res) => {
-  try {
-    const booking = await findOwnBooking(req).select(BOOKING_FIELDS);
-    if (!booking) {
-      return res.status(404).json({ success: false, message: 'Booking not found' });
-    }
-
-    const payment = await PaymentData.findOne({ bookingId: booking.bookingId, userId: req.user.id });
-
-    res.status(200).json({
-      success: true,
-      data: { booking, payment: maskedPayment(payment) }
-    });
-
-  } catch (error) {
-    console.error('Get booking details error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch booking details' });
-  }
-});
-
-router.patch('/update-download-status/:bookingId', requireAuth, async (req, res) => {
-  try {
-    const updatedBooking = await BookingData.findOneAndUpdate(
-      { bookingId: asString(req.params.bookingId), userId: req.user.id },
-      { ticketdownload: 'yes' },
-      { new: true }
-    ).select(BOOKING_FIELDS);
-
-    if (!updatedBooking) {
-      return res.status(404).json({ success: false, message: 'Booking not found' });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Download status updated successfully',
-      data: updatedBooking
-    });
-
-  } catch (error) {
-    console.error('Update download status error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update download status' });
-  }
-});
-
-router.get('/payment-details/:bookingId', requireAuth, async (req, res) => {
-  try {
-    const payment = await PaymentData.findOne({
-      bookingId: asString(req.params.bookingId),
-      userId: req.user.id
-    });
-
-    if (!payment) {
-      return res.status(404).json({ success: false, message: 'Payment details not found' });
-    }
-
-    res.status(200).json({ success: true, data: maskedPayment(payment) });
-
-  } catch (error) {
-    console.error('Get payment details error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch payment details' });
-  }
-});
-
-router.get('/booking-stats', requireAuth, async (req, res) => {
-  try {
-    const userId = new mongoose.Types.ObjectId(req.user.id);
-
-    const totalBookings = await BookingData.countDocuments({ userId });
-
-    const totalTicketsResult = await BookingData.aggregate([
-      { $match: { userId } },
-      { $group: { _id: null, totalTickets: { $sum: '$ticket' } } }
-    ]);
-
-    const totalAmountResult = await PaymentData.aggregate([
-      { $match: { userId } },
-      { $group: { _id: null, totalAmount: { $sum: '$totalamount' } } }
-    ]);
-
-    const recentBookings = await BookingData.find({ userId })
-      .select(BOOKING_FIELDS)
-      .sort({ bookingDate: -1 })
-      .limit(5);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        totalBookings,
-        totalTickets: totalTicketsResult[0]?.totalTickets || 0,
-        totalAmount: totalAmountResult[0]?.totalAmount || 0,
-        recentBookings
-      }
-    });
-
-  } catch (error) {
-    console.error('Get booking stats error:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch booking statistics' });
-  }
+  res.json({ success: true, data: bookings.map((b) => ({ ...b, totalamount: paid.get(b.bookingId) ?? 0 })) });
 });
 
 router.patch('/cancel-booking/:bookingId', requireAuth, async (req, res) => {
-  try {
-    const booking = await findOwnBooking(req);
-    if (!booking) {
-      return res.status(404).json({ success: false, message: 'Booking not found' });
-    }
-
-    if (booking.status === 'cancelled') {
-      return res.status(400).json({ success: false, message: 'Booking is already cancelled' });
-    }
-
-    // Cannot cancel within 2 hours of the show
-    const showDateTime = new Date(`${booking.date} ${booking.time}`);
-    const hoursLeft = (showDateTime - new Date()) / (1000 * 60 * 60);
-    if (hoursLeft < 2) {
-      return res.status(400).json({
-        success: false,
-        message: 'Cannot cancel booking within 2 hours of show time'
-      });
-    }
-
-    booking.status = 'cancelled';
-    await booking.save();
-
-    await PaymentData.findOneAndUpdate(
-      { bookingId: booking.bookingId, userId: req.user.id },
-      { paymentStatus: 'refunded' }
-    );
-
-    const updatedBooking = await BookingData.findById(booking._id).select(BOOKING_FIELDS);
-
-    res.status(200).json({
-      success: true,
-      message: 'Booking cancelled successfully',
-      data: updatedBooking
-    });
-
-  } catch (error) {
-    console.error('Cancel booking error:', error);
-    res.status(500).json({ success: false, message: 'Failed to cancel booking' });
+  const own = { bookingId: req.params.bookingId, userId: req.user.id };
+  const booking = await BookingData.findOne(own);
+  if (!booking) throw new HttpError(404, 'Booking not found');
+  if (booking.status !== 'confirmed') throw new HttpError(400, 'This booking is already cancelled');
+  if (!isCancellable(booking.date, booking.time)) {
+    throw new HttpError(400, 'Bookings can be cancelled up to 2 hours before the show');
   }
+
+  await BookingData.updateOne(own, { status: 'cancelled' });
+  await PaymentData.updateOne(own, { paymentStatus: 'refunded' });
+  res.json({ success: true });
 });
 
-module.exports = router;
+export default router;

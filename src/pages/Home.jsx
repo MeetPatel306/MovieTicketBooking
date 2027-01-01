@@ -1,213 +1,65 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { PlayIcon, CalendarIcon, MapPinIcon } from '@heroicons/react/24/solid';
-import { useMovies } from '../contexts/MovieContext';
-import MovieCard from '../components/MovieCard';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import Still from '../components/Still';
+import { comingSoon, formatDay, nowShowing } from '../lib/movies';
 
-const Home = () => {
-  const { nowShowing, upcomingMovies } = useMovies();
-  const navigate = useNavigate();
-
-  // Helper to scroll to top on navigation
-  const handleNavClick = (path) => {
-    navigate(path);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+export default function Home() {
+  const [onScreen, setOnScreen] = useState(nowShowing[0]);
 
   return (
-    <div className="min-h-screen">
-      {/* Hero Section */}
-      <motion.section
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 1 }}
-        className="relative h-screen flex items-center justify-center"
-      >
-        <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/50 to-black/70 z-10" />
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage:
-              'url(https://images.pexels.com/photos/7991274/pexels-photo-7991274.jpeg?auto=compress&cs=tinysrgb&w=1600)',
-          }}
-        />
+    <>
+      <title>QuickShow: movie tickets for Ahmedabad, Bangalore, Delhi and Mumbai</title>
 
-        <div className="relative z-20 text-center max-w-4xl px-4">
-          <motion.h1
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="text-5xl md:text-7xl font-bold mb-6 bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500 bg-clip-text text-transparent"
-          >
-            Experience Cinema Like Never Before
-          </motion.h1>
-
-          <motion.p
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.4 }}
-            className="text-xl md:text-2xl text-gray-300 mb-8 max-w-2xl mx-auto"
-          >
-            Book your favorite movies instantly with premium seating and the latest blockbusters
-          </motion.p>
-
-          <motion.div
-            initial={{ y: 30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.6 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center"
-          >
-            <button
-              onClick={() => handleNavClick('/movies')}
-              className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-200 transform hover:scale-105 flex items-center justify-center space-x-2"
-            >
-              <PlayIcon className="h-5 w-5" />
-              <span>Explore Movies</span>
-            </button>
-
-            <button
-              onClick={() => handleNavClick('/theaters')}
-              className="bg-gray-800 hover:bg-gray-700 text-white px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-200 transform hover:scale-105 flex items-center justify-center space-x-2 border border-gray-600"
-            >
-              <MapPinIcon className="h-5 w-5" />
-              <span>Find Theaters</span>
-            </button>
-          </motion.div>
+      {/* The board outside the cinema: point at a title and its picture comes up. */}
+      <section className="mx-auto grid max-w-6xl gap-x-10 gap-y-8 px-4 pb-16 pt-8 sm:px-8 sm:pt-12 lg:grid-cols-[1fr_1.1fr]">
+        <div className="lg:order-last lg:sticky lg:top-8 lg:self-start">
+          <Still movie={onScreen} eager sizes="(min-width: 64rem) 36rem, 100vw" />
+          <p className="mt-3">{onScreen.description}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-6">
+            <Link to={`/booking/${onScreen.id}`} className="btn">Book {onScreen.title.split(':')[0]}</Link>
+            <Link to={`/movie/${onScreen.id}`} className="link">Watch the trailer</Link>
+          </div>
         </div>
-      </motion.section>
-
-      {/* Now Showing Section */}
-      <section className="py-20 px-4 max-w-7xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <h2 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-            Now Showing
-          </h2>
-          <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-            Catch the latest blockbusters and critically acclaimed films
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-          {nowShowing.slice(0, 8).map((movie, index) => (
-            <MovieCard key={movie.id} movie={movie} index={index} scrollToTopOnNav />
-          ))}
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-          viewport={{ once: true }}
-          className="text-center mt-12"
-        >
-          <button
-            onClick={() => handleNavClick('/movies')}
-            className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-8 py-3 rounded-lg text-lg font-semibold transition-all duration-200 transform hover:scale-105"
-          >
-            View All Movies
-          </button>
-        </motion.div>
-      </section>
-
-      {/* Upcoming Section */}
-      <section className="py-20 px-4 max-w-7xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <h2 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">
-            Coming Soon
-          </h2>
-          <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-            Get ready for the most anticipated movies of the year
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-          {upcomingMovies.map((movie, index) => (
-            <MovieCard key={movie.id} movie={movie} index={index} scrollToTopOnNav />
-          ))}
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-          viewport={{ once: true }}
-          className="text-center mt-12"
-        >
-          <button
-            onClick={() => handleNavClick('/upcoming')}
-            className="bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white px-8 py-3 rounded-lg text-lg font-semibold transition-all duration-200 transform hover:scale-105 flex items-center justify-center space-x-2 w-fit mx-auto"
-          >
-            <CalendarIcon className="h-5 w-5" />
-            <span>View All Upcoming</span>
-          </button>
-        </motion.div>
-      </section>
-
-      {/* Features Section */}
-      <section className="py-20 px-4 max-w-7xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <h2 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-            Why Choose QuickShow?
-          </h2>
-        </motion.div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {[
-            {
-              icon: '🎬',
-              title: 'Latest Movies',
-              description:
-                'Watch the newest releases and blockbusters as soon as they hit theaters',
-            },
-            {
-              icon: '🎫',
-              title: 'Easy Booking',
-              description:
-                'Book tickets in seconds with our intuitive and user-friendly interface',
-            },
-            {
-              icon: '💺',
-              title: 'Best Seats',
-              description:
-                'Choose from premium seating options for the ultimate movie experience',
-            },
-          ].map((feature, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: index * 0.1 }}
-              viewport={{ once: true }}
-              className="text-center p-8 bg-gray-800 rounded-xl hover:bg-gray-700 transition-colors duration-300"
-            >
-              <div className="text-6xl mb-4">{feature.icon}</div>
-              <h3 className="text-xl font-bold text-white mb-4">{feature.title}</h3>
-              <p className="text-gray-400">{feature.description}</p>
-            </motion.div>
-          ))}
+        <div>
+          <h1 className="text-lg font-semibold [font-stretch:100%]">Now showing in Ahmedabad, Bangalore, Delhi and Mumbai</h1>
+          <ul className="mt-4">
+            {nowShowing.map((movie) => (
+              <li key={movie.id} className="border-t-[1.5px] border-ink last:border-b-[1.5px]">
+                <Link
+                  to={`/movie/${movie.id}`}
+                  onMouseEnter={() => setOnScreen(movie)}
+                  onFocus={() => setOnScreen(movie)}
+                  className={`block py-3 text-[clamp(1.5rem,6vw,2.6rem)] font-extrabold leading-none [font-stretch:115%] ${
+                    movie === onScreen ? 'bg-ink px-3 text-paper' : ''
+                  }`}
+                >
+                  {movie.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
-    </div>
+
+      {comingSoon.length > 0 && (
+        <section className="bg-slip">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+            <h2 className="text-4xl sm:text-5xl">Coming soon</h2>
+            <ul className="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-3">
+              {comingSoon.slice(0, 3).map((movie) => (
+                <li key={movie.id}>
+                  <Link to={`/movie/${movie.id}`} className="group block">
+                    <Still movie={movie} sizes="(min-width: 40rem) 22rem, 100vw" />
+                    <span className="mt-3 block text-xl font-extrabold leading-tight group-hover:underline">{movie.title}</span>
+                    <span>{formatDay(movie.releaseDate, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link to="/upcoming" className="link mt-10 inline-block">All upcoming films</Link>
+          </div>
+        </section>
+      )}
+    </>
   );
-};
-
-export default Home;
+}

@@ -1,3 +1,184 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import '@fontsource-variable/anek-latin/wdth.css';
+
+@theme {
+  --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
+  /* Old cinema tickets: thin pink paper, blue printing ink. Marigold always means "yours". */
+  --color-paper: #f9d3da;
+  --color-slip: #fdebee;
+  --color-ink: #1b2468;
+  --color-house: #10163f;
+  --color-marigold: #ffc21a;
+  --color-stop: #a80f2e;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    scrollbar-color: var(--color-ink) transparent;
+  }
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+  h1, h2, h3 {
+    font-weight: 800;
+    font-stretch: 112%;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+  button, summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  /* Main actions are shaped like a ticket: a half-circle bitten out of each short side. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.75rem;
+    font-weight: 700;
+    color: var(--color-slip);
+    background: var(--color-ink);
+    mask: radial-gradient(circle 6px at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 6px at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat;
+  }
+  .btn:focus-visible {
+    outline-offset: -6px;
+  }
+  .btn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-ink), white 16%);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-gold {
+    color: var(--color-ink);
+    background: var(--color-marigold);
+  }
+  .btn-gold:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-marigold), white 30%);
+  }
+
+  .link {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  .link:hover {
+    text-decoration-thickness: 3px;
+  }
+
+  .chip {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.9rem;
+    border: 1.5px solid currentColor;
+    font-weight: 600;
+  }
+  .chip:hover:not(:disabled) {
+    background: var(--color-slip);
+  }
+  .chip[aria-pressed='true'] {
+    color: var(--color-slip);
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+  }
+  .chip:disabled {
+    opacity: 0.4;
+    text-decoration: line-through;
+  }
+
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 0.9rem;
+    color: var(--color-ink);
+    background: var(--color-slip);
+    border: 1.5px solid var(--color-ink);
+  }
+  .field::placeholder {
+    color: color-mix(in oklab, var(--color-ink), transparent 40%);
+  }
+
+  /* A paper ticket with a stub: notches where the perforation meets the edge. */
+  .ticket {
+    --stub: 11rem;
+    display: grid;
+    background: var(--color-slip);
+  }
+  .ticket-stub {
+    border-top: 3px dotted var(--color-paper);
+  }
+  @media (width >= 40rem) {
+    .ticket {
+      grid-template-columns: 1fr var(--stub);
+      mask: radial-gradient(circle 9px at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle 9px at calc(100% - var(--stub)) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+    }
+    .ticket-stub {
+      border-top: 0;
+      border-left: 3px dotted var(--color-paper);
+    }
+  }
+
+  .seat {
+    aspect-ratio: 1;
+    min-width: 0;
+    border-radius: 35% 35% 12% 12%;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-paper);
+    background: #333c85;
+  }
+  .seat:hover:not(:disabled) {
+    background: #4f59ab;
+  }
+  .seat[aria-pressed='true'] {
+    color: var(--color-ink);
+    background: var(--color-marigold);
+  }
+  .seat:disabled {
+    color: #6b74b5;
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px #333c85;
+  }
+
+  /* The film's own still, tilted like a cinema screen, with its light falling on the seats. */
+  .screen {
+    perspective: 42rem;
+  }
+  .screen > img {
+    position: relative;
+    transform: rotateX(-24deg);
+    transform-origin: top;
+  }
+  .screen-glow {
+    filter: blur(48px) saturate(1.3);
+    opacity: 0.4;
+    transform: scaleY(-1);
+  }
+  .lights-down {
+    animation: lights-down 0.9s ease-out;
+  }
+  @keyframes lights-down {
+    from { background-color: var(--color-paper); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lights-down { animation: none; }
+}

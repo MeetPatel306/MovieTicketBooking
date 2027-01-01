@@ -12,8 +12,11 @@
  *
  * It never prints any stored value. It uses MONGO_URI from backend/.env.
  */
-require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
-const mongoose = require('mongoose');
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import mongoose from 'mongoose';
+
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
 
 const APPLY = process.argv.includes('--apply');
 
