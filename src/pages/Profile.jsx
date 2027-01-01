@@ -45,15 +45,15 @@ export default function Profile() {
 
   const actions = (booking) => (
     <>
-      <button className="link" onClick={() => download(booking)}>Download PDF</button>
-      {isCancellable(booking.date, booking.time, now) && <button className="link" onClick={() => cancel(booking)}>Cancel booking</button>}
+      <button className="btn btn-quiet min-h-11" onClick={() => download(booking)}>Download PDF</button>
+      {isCancellable(booking.date, booking.time, now) && <button className="link text-stop" onClick={() => cancel(booking)}>Cancel booking</button>}
     </>
   );
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-8">
+    <div className="page max-w-5xl py-10">
       <title>My tickets | QuickShow</title>
-      <h1 className="text-5xl sm:text-6xl">My tickets</h1>
+      <h1 className="text-4xl sm:text-5xl">My tickets</h1>
       <Account user={user} save={save} authed={authed} />
 
       {error && (
@@ -69,13 +69,13 @@ export default function Profile() {
           <Link to="/movies" className="btn mt-6">Choose a film</Link>
         </div>
       )}
-      {valid.length > 0 && <p className="mt-8">{seats} {seats === 1 ? 'seat' : 'seats'} booked, {rupees(spent)} in total.</p>}
+      {valid.length > 0 && <p className="mt-6 text-haze">{seats} {seats === 1 ? 'seat' : 'seats'} booked, {rupees(spent)} in total.</p>}
 
       {[['Coming up', upcoming, actions], ['Already shown', past, actions], ['Cancelled', cancelled, () => null]].map(
         ([title, list, render]) =>
           list.length > 0 && (
             <section key={title} className="mt-10">
-              <h2 className="text-3xl">{title}</h2>
+              <h2 className="text-2xl sm:text-3xl">{title}</h2>
               <ul className="mt-4 space-y-5">
                 {list.map((b) => <li key={b.bookingId}><Ticket booking={b}>{render(b)}</Ticket></li>)}
               </ul>

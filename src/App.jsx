@@ -42,7 +42,7 @@ export default function App() {
       <Footer />
       <div role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center">
         {isSlow && (
-          <p className="bg-marigold px-5 py-3 font-semibold text-ink">
+          <p className="rounded-xl bg-gold px-5 py-3 font-semibold text-hall">
             The server is waking up after a quiet spell. This can take up to a minute.
           </p>
         )}
@@ -53,10 +53,10 @@ export default function App() {
 
 export function NotFound({ what = 'page' }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-24 sm:px-8">
+    <div className="page py-24">
       <title>Not found | QuickShow</title>
       <h1 className="text-5xl">This {what} is not here</h1>
-      <p className="mt-4 mb-8">The link may be old, or the film may have left cinemas.</p>
+      <p className="mt-4 mb-8 text-haze">The link may be old, or the film may have left cinemas.</p>
       <Link to="/movies" className="btn">See what is showing</Link>
     </div>
   );

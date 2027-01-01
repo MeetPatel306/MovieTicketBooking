@@ -1,5 +1,5 @@
 import express from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { requireAuth, signToken } from '../middleware/auth.js';
 import { asString, HttpError } from '../middleware/errors.js';
 import LoginData from '../models/LoginData.js';

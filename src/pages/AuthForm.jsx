@@ -28,10 +28,10 @@ export default function AuthForm({ mode }) {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-20">
+    <div className="page py-12 sm:py-16"><div className="panel mx-auto max-w-md p-6 sm:p-8">
       <title>{isSignup ? 'Create an account | QuickShow' : 'Log in | QuickShow'}</title>
-      <h1 className="text-5xl">{isSignup ? 'Create an account' : 'Log in'}</h1>
-      <p className="mt-3">
+      <h1 className="text-3xl sm:text-4xl">{isSignup ? 'Create an account' : 'Log in'}</h1>
+      <p className="mt-3 text-haze">
         {isSignup ? 'Already have one? ' : 'New here? '}
         <Link className="link" to={{ pathname: isSignup ? '/login' : '/signup', search: params.toString() }}>
           {isSignup ? 'Log in' : 'Create an account'}
@@ -61,7 +61,7 @@ export default function AuthForm({ mode }) {
             className="field"
           />
           <label className="mt-2 inline-flex items-center gap-2">
-            <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} className="size-5 accent-ink" />
+            <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} className="size-5 accent-beam" />
             Show password
           </label>
         </div>
@@ -70,6 +70,6 @@ export default function AuthForm({ mode }) {
           {busy ? 'One moment…' : isSignup ? 'Create account' : 'Log in'}
         </button>
       </form>
-    </div>
+    </div></div>
   );
 }

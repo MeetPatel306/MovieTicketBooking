@@ -7,12 +7,14 @@ export const nowShowing = movies.filter((m) => isReleased(m)).sort((a, b) => byD
 export const comingSoon = movies.filter((m) => !isReleased(m)).sort(byDate);
 export const findMovie = (id) => movies.find((m) => m.id === id);
 
+export const isOut = (movie) => isReleased(movie);
+
 // Advance booking opens as soon as a release falls inside the 7-day booking window.
 export const canBook = (movie) => isReleased(movie, bookingDates().at(-1));
 
 export const daysUntil = (date) => Math.round((Date.parse(date) - Date.parse(today())) / 86_400_000);
 
-// Official trailer stills from YouTube, always 16:9.
+// Pictures of the official trailer from YouTube, always 16:9.
 export const still = (movie, size = 'maxresdefault') => `https://i.ytimg.com/vi/${movie.trailer}/${size}.jpg`;
 
 export const runtime = (minutes) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;

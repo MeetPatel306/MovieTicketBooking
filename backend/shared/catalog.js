@@ -1,7 +1,8 @@
 // The one list of films, theatres and prices. The API checks bookings against it
 // and the website imports the same file, so the two can never disagree.
 // A film moves from "coming soon" to "now showing" by itself on its releaseDate.
-// Facts: Wikipedia, checked 1 January 2027. `trailer` is the YouTube video ID of the official trailer.
+// Facts: Wikipedia, checked 1 January 2027. `trailer` is the YouTube video ID of the official trailer,
+// `scene` the trailer frame (1, 2 or 3) used as a large background.
 
 export const TICKET_PRICE = 500;
 export const MAX_SEATS = 8;
@@ -20,6 +21,7 @@ export const movies = [
     cast: ['Shah Rukh Khan', 'Suhana Khan', 'Abhishek Bachchan', 'Deepika Padukone', 'Jaideep Ahlawat'],
     description: 'A feared assassin takes on a student: a young woman who wants the people who killed her parents.',
     trailer: 'ICA0FzFn1eE',
+    scene: 3,
   },
   {
     id: 'avengers-doomsday',
@@ -32,6 +34,7 @@ export const movies = [
     cast: ['Robert Downey Jr.', 'Chris Evans', 'Chris Hemsworth', 'Pedro Pascal', 'Florence Pugh'],
     description: 'The multiverse is collapsing, and the Avengers, the Fantastic Four and the X-Men have one enemy in common: Doctor Doom.',
     trailer: '7SlptRQ_kPU',
+    scene: 1,
   },
   {
     id: 'dune-part-three',
@@ -44,6 +47,7 @@ export const movies = [
     cast: ['Timothée Chalamet', 'Zendaya', 'Jason Momoa', 'Florence Pugh', 'Robert Pattinson'],
     description: 'Paul Atreides is emperor now. The final chapter of the trilogy counts what the throne has cost him and everyone near it.',
     trailer: 'uJqaGLmZpGo',
+    scene: 1,
   },
   {
     id: 'jumanji-open-world',
@@ -56,6 +60,7 @@ export const movies = [
     cast: ['Dwayne Johnson', 'Kevin Hart', 'Jack Black', 'Karen Gillan', 'Nick Jonas'],
     description: 'Someone switches the old console back on, and this time the animals come out of the game and into town.',
     trailer: 'nIw1O3zvOfE',
+    scene: 2,
   },
   {
     id: 'eetha',
@@ -68,6 +73,7 @@ export const movies = [
     cast: ['Shraddha Kapoor', 'Randeep Hooda', 'Mohammed Zeeshan Ayyub', 'Siddharth Jadhav'],
     description: 'Banished from her village for dancing in its temple, Vithabai grows up to rule the Tamasha stage.',
     trailer: 'nCa4BGy3MJ8',
+    scene: 3,
   },
   {
     id: 'maatrubhumi',
@@ -80,6 +86,7 @@ export const movies = [
     cast: ['Salman Khan', 'Chitrangada Singh', 'Anoop Bikram Shahi', 'Zeyn Shaw'],
     description: 'A colonel on leave with his family is called back to the high-altitude border. Loosely based on the 2020 skirmishes.',
     trailer: 'fA8-gXDoAk8',
+    scene: 2,
   },
   {
     id: 'yeh-prem-mol-liya',
@@ -92,6 +99,7 @@ export const movies = [
     cast: ['Ayushmann Khurrana', 'Sharvari', 'Anupam Kher', 'Supriya Pathak', 'Seema Pahwa'],
     description: 'A ₹5 crore lawsuit between in-laws, and the love story that led everyone to the courtroom.',
     trailer: 'vdhNar4uxm4',
+    scene: 2,
   },
   {
     id: 'gunmaaster-g9',
@@ -104,6 +112,7 @@ export const movies = [
     cast: ['Emraan Hashmi', 'Genelia Deshmukh', 'Aparshakti Khurana'],
     description: 'Secret agent G9 goes into the illegal arms trade, where the job and his private life collide.',
     trailer: 'uwL2o2GnCrg',
+    scene: 1,
   },
   {
     id: 'golmaal-5',
@@ -116,6 +125,7 @@ export const movies = [
     cast: ['Ajay Devgn', 'Akshay Kumar', 'Arshad Warsi', 'Shreyas Talpade', 'Tusshar Kapoor'],
     description: 'The gang is back for a fifth round of confusion, with Sharman Joshi and Akshay Kumar in the mix.',
     trailer: 'lb8FebGKTIg',
+    scene: 2,
   },
   {
     id: 'the-beekeeper-2',
@@ -128,6 +138,7 @@ export const movies = [
     cast: ['Jason Statham', 'Pom Klementieff', 'Emmy Raver-Lampman', 'Jeremy Irons'],
     description: 'Adam Clay has to save the US President from his own organisation, which has gone rogue.',
     trailer: '5HK3wimDxBI',
+    scene: 1,
   },
   {
     id: 'love-and-war',
@@ -139,6 +150,7 @@ export const movies = [
     cast: ['Ranbir Kapoor', 'Alia Bhatt', 'Vicky Kaushal'],
     description: 'Two air force pilots, close friends, fall for the same cabaret dancer in Calcutta.',
     trailer: 'Tu2Akm0mWTM',
+    scene: 2,
   },
   {
     id: 'sonic-4',
@@ -150,6 +162,7 @@ export const movies = [
     cast: ['Ben Schwartz', 'Jim Carrey', 'Kristen Bell', 'Idris Elba', 'Keanu Reeves'],
     description: 'Sonic and Amy Rose travel through time to stop Doctor Robotnik and his new creation, Metal Sonic.',
     trailer: 'lbnbHkpQRPw',
+    scene: 1,
   },
   {
     id: 'godzilla-x-kong-supernova',
@@ -161,6 +174,7 @@ export const movies = [
     cast: ['Kaitlyn Dever', "Jack O'Connell", 'Dan Stevens', 'Sam Neill', 'Delroy Lindo'],
     description: 'The next Monsterverse film brings its two biggest titans back to the same screen.',
     trailer: '7-H5jiGZeTM',
+    scene: 1,
   },
   {
     id: 'beyond-the-spider-verse',
@@ -172,6 +186,7 @@ export const movies = [
     cast: ['Shameik Moore', 'Hailee Steinfeld', 'Oscar Isaac', 'Brian Tyree Henry'],
     description: 'Miles Morales finishes the story that Across the Spider-Verse left hanging.',
     trailer: 'pDFKv81BxFU',
+    scene: 2,
   },
 ];
 
