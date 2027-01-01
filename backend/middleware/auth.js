@@ -1,8 +1,9 @@
-const jwt = require('jsonwebtoken');
+import jwt from 'jsonwebtoken';
+import { HttpError } from './errors.js';
 
 const TOKEN_LIFETIME = '7d';
 
-function getSecret() {
+export function getSecret() {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error('JWT_SECRET must be set to a random string of at least 32 characters');
@@ -11,7 +12,7 @@ function getSecret() {
 }
 
 // Create a signed login token for a user document.
-function signToken(user) {
+export function signToken(user) {
   return jwt.sign(
     { sub: String(user._id), email: user.email, name: user.name },
     getSecret(),
@@ -21,21 +22,20 @@ function signToken(user) {
 
 // Express middleware: only lets the request through with a valid
 // "Authorization: Bearer <token>" header, and sets req.user.
-function requireAuth(req, res, next) {
+export function requireAuth(req, res, next) {
   const header = req.get('Authorization') || '';
   const [scheme, token] = header.split(' ');
 
   if (scheme !== 'Bearer' || !token) {
-    return res.status(401).json({ success: false, message: 'Please log in' });
+    throw new HttpError(401, 'Please log in');
   }
 
+  let payload;
   try {
-    const payload = jwt.verify(token, getSecret());
-    req.user = { id: payload.sub, email: payload.email, name: payload.name };
-    return next();
-  } catch (error) {
-    return res.status(401).json({ success: false, message: 'Session expired. Please log in again' });
+    payload = jwt.verify(token, getSecret());
+  } catch {
+    throw new HttpError(401, 'Session expired. Please log in again');
   }
+  req.user = { id: payload.sub, email: payload.email, name: payload.name };
+  next();
 }
-
-module.exports = { signToken, requireAuth, getSecret };

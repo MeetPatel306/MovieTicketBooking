@@ -1,154 +1,94 @@
-const express = require('express');
+import express from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { requireAuth, signToken } from '../middleware/auth.js';
+import { asString, HttpError } from '../middleware/errors.js';
+import LoginData from '../models/LoginData.js';
+import SignupData from '../models/SignupData.js';
+
 const router = express.Router();
-const LoginData = require('../models/LoginData');
-const SignupData = require('../models/SignupData');
-const { signToken, requireAuth } = require('../middleware/auth');
+
+const tooMany = (message) => ({ success: false, message });
+
+// Ten wrong passwords for one account from one address, then a 15-minute pause.
+const loginLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${asString(req.body.email).toLowerCase()}`,
+  message: tooMany('Too many failed logins. Wait 15 minutes and try again.'),
+});
+
+const signupLimit = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 30,
+  message: tooMany('Too many new accounts from this network. Try again in an hour.'),
+});
 
 // Only these user fields are ever sent back to the browser.
-function publicUser(user) {
-  return {
-    _id: user._id,
-    name: user.name,
-    email: user.email,
-    signupTime: user.signupTime,
-    createdAt: user.createdAt,
-    lastLogin: user.lastLogin,
-    isVerified: user.isVerified,
-    profileImage: user.profileImage
-  };
+const publicUser = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  createdAt: user.createdAt,
+});
+
+const session = (user) => ({ success: true, user: publicUser(user), token: signToken(user) });
+
+function readName(value) {
+  const name = asString(value);
+  if (!name || name.length > 60) throw new HttpError(400, 'Enter a name of up to 60 characters');
+  return name;
 }
 
-// Request values must be plain strings (blocks things like {"$ne": null}).
-function asString(value) {
-  return typeof value === 'string' ? value.trim() : '';
-}
+router.post('/signup', signupLimit, async (req, res) => {
+  const name = readName(req.body.name);
+  const email = asString(req.body.email).toLowerCase();
+  const { password } = req.body;
 
-// Signup Route
-router.post('/signup', async (req, res) => {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, 'Enter a valid email address');
+  }
+  // bcrypt ignores everything after 72 bytes
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
+    throw new HttpError(400, 'Use a password of 8 to 72 characters');
+  }
+
   try {
-    const name = asString(req.body.name);
-    const email = asString(req.body.email).toLowerCase();
-    const password = typeof req.body.password === 'string' ? req.body.password : '';
-
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'All fields are required: name, email, password'
-      });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters long'
-      });
-    }
-
-    const existingUser = await SignupData.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'User with this email already exists'
-      });
-    }
-
-    // Any "otp" or "isVerified" sent by the browser is ignored:
-    // the server has not checked the email address, so the account is not verified.
-    const newUser = new SignupData({ name, email, password });
-    await newUser.save();
-
-    res.status(201).json({
-      success: true,
-      message: 'Account created successfully',
-      user: publicUser(newUser),
-      token: signToken(newUser)
-    });
-
+    const user = await SignupData.create({ name, email, password });
+    res.status(201).json(session(user));
   } catch (error) {
-    console.error('Signup error:', error);
-
-    if (error.code === 11000) {
-      return res.status(400).json({
-        success: false,
-        message: 'User with this email already exists'
-      });
-    }
-
-    res.status(500).json({
-      success: false,
-      message: 'Server error during signup'
-    });
+    if (error.code === 11000) throw new HttpError(409, 'An account with this email already exists. Log in instead.');
+    throw error;
   }
 });
 
-// Login Route
-router.post('/login', async (req, res) => {
-  try {
-    const email = asString(req.body.email).toLowerCase();
-    const password = typeof req.body.password === 'string' ? req.body.password : '';
-
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email and password are required'
-      });
-    }
-
-    const user = await SignupData.findOne({ email });
-    // Same message whether the email or the password is wrong,
-    // so the login form cannot be used to find out who has an account.
-    if (!user || !(await user.comparePassword(password))) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid email or password'
-      });
-    }
-
-    // Keep a simple login log. The password is NOT saved.
-    const loginRecord = await LoginData.create({
-      email,
-      loginTime: new Date(),
-      ipAddress: req.ip,
-      userAgent: req.get('User-Agent'),
-      isSuccessful: true
-    });
-
-    user.lastLogin = new Date();
-    await user.save();
-
-    res.status(200).json({
-      success: true,
-      message: 'Login successful',
-      user: publicUser(user),
-      token: signToken(user),
-      loginId: loginRecord._id
-    });
-
-  } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error during login'
-    });
+router.post('/login', loginLimit, async (req, res) => {
+  const email = asString(req.body.email).toLowerCase();
+  const { password } = req.body;
+  if (!email || typeof password !== 'string' || !password) {
+    throw new HttpError(400, 'Enter your email and password');
   }
+
+  const user = await SignupData.findOne({ email });
+  // Same message for a wrong email and a wrong password, so this form does not reveal who has an account.
+  if (!user || !(await user.comparePassword(password))) {
+    throw new HttpError(400, 'Wrong email or password');
+  }
+
+  await LoginData.create({ email, ipAddress: req.ip, userAgent: req.get('User-Agent') });
+  await SignupData.updateOne({ _id: user._id }, { lastLogin: new Date() });
+  res.json(session(user));
 });
 
-// The logged-in user's own profile.
-// (The old open routes /login-records, /users and /profile/:email were removed:
-// they let anyone on the internet list every user and login.)
-router.get('/profile', requireAuth, async (req, res) => {
-  try {
-    const user = await SignupData.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    res.status(200).json({ success: true, user: publicUser(user) });
-
-  } catch (error) {
-    console.error('Error fetching user profile:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
-  }
+// Renames the logged-in user. The token holds the name, so a new one is sent back.
+router.patch('/profile', requireAuth, async (req, res) => {
+  const user = await SignupData.findByIdAndUpdate(
+    req.user.id,
+    { name: readName(req.body.name) },
+    { returnDocument: 'after' }
+  );
+  if (!user) throw new HttpError(404, 'Account not found');
+  res.json(session(user));
 });
 
-module.exports = router;
+export default router;

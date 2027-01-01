@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 // A log of successful logins. Passwords and codes are never stored here.
 const loginSchema = new mongoose.Schema({
@@ -35,4 +35,4 @@ loginSchema.index({ createdAt: 1 }, { expireAfterSeconds: 2592000 }); // 30 days
 
 const LoginData = mongoose.model('LoginData', loginSchema);
 
-module.exports = LoginData;
+export default LoginData;

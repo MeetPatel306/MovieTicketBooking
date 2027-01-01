@@ -1,71 +1,63 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import Navbar from './components/Navbar';
+import { useEffect, useSyncExternalStore } from 'react';
+import { Link, Route, Routes, useLocation } from 'react-router';
 import Footer from './components/Footer';
-import Home from './pages/Home';
-import Movies from './pages/Movies';
-import Theaters from './pages/Theaters';
-import UpcomingReleases from './pages/UpcomingReleases';
-import MovieDetails from './pages/MovieDetails';
-import Login from './pages/Login';
-import Signup from './pages/Signup';
-import Profile from './pages/Profile';
+import Navbar from './components/Navbar';
+import { slow } from './lib/api';
+import { RequireLogin } from './lib/auth';
+import AuthForm from './pages/AuthForm';
 import Booking from './pages/Booking';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { MovieProvider } from './contexts/MovieContext';
+import Home from './pages/Home';
+import MovieDetails from './pages/MovieDetails';
+import Movies from './pages/Movies';
+import Profile from './pages/Profile';
+import Theaters from './pages/Theaters';
+import Upcoming from './pages/Upcoming';
 
-function ProtectedRoute({ children }) {
-  const { user, isLoading } = useAuth();
+export default function App() {
+  const { pathname } = useLocation();
+  const isSlow = useSyncExternalStore(slow.subscribe, slow.get);
 
-  if (isLoading) {
-    return null;
-  }
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
-}
-
-function App() {
   return (
-    <AuthProvider>
-      <MovieProvider>
-        <Router>
-          <div className="min-h-screen bg-gray-900 text-white">
-            <Navbar />
-            <motion.main
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.5 }}
-            >
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/movies" element={<Movies />} />
-                <Route path="/theaters" element={<Theaters />} />
-                <Route path="/upcoming" element={<UpcomingReleases />} />
-                <Route path="/movie/:id" element={<MovieDetails />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route
-                  path="/profile"
-                  element={
-                    <ProtectedRoute>
-                      <Profile />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route path="/booking/:movieId" element={<Booking />} />
-              </Routes>
-            </motion.main>
-            <Footer />
-          </div>
-        </Router>
-      </MovieProvider>
-    </AuthProvider>
+    <div className="flex min-h-dvh flex-col">
+      <a href="#main" className="btn fixed left-2 top-2 z-50 -translate-y-20 focus:translate-y-0">Skip to content</a>
+      <Navbar />
+      <main id="main" className="grow">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/movies" element={<Movies />} />
+          <Route path="/movie/:id" element={<MovieDetails />} />
+          <Route path="/theaters" element={<Theaters />} />
+          <Route path="/upcoming" element={<Upcoming />} />
+          <Route path="/login" element={<AuthForm key="login" mode="login" />} />
+          <Route path="/signup" element={<AuthForm key="signup" mode="signup" />} />
+          <Route path="/booking/:movieId" element={<RequireLogin><Booking /></RequireLogin>} />
+          <Route path="/profile" element={<RequireLogin><Profile /></RequireLogin>} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+      <Footer />
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center">
+        {isSlow && (
+          <p className="bg-marigold px-5 py-3 font-semibold text-ink">
+            The server is waking up after a quiet spell. This can take up to a minute.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
-export default App;
+export function NotFound({ what = 'page' }) {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-24 sm:px-8">
+      <title>Not found | QuickShow</title>
+      <h1 className="text-5xl">This {what} is not here</h1>
+      <p className="mt-4 mb-8">The link may be old, or the film may have left cinemas.</p>
+      <Link to="/movies" className="btn">See what is showing</Link>
+    </div>
+  );
+}
