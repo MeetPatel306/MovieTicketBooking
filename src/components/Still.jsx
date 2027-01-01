@@ -1,6 +1,6 @@
 import { still } from '../lib/movies';
 
-// A 16:9 picture from the film's official trailer.
+// The film's artwork, 16:9, for cards and lists.
 export default function Still({ movie, sizes = '100vw', eager, className = '' }) {
   return (
     <img
@@ -11,7 +11,16 @@ export default function Still({ movie, sizes = '100vw', eager, className = '' })
       height="720"
       alt=""
       loading={eager ? 'eager' : 'lazy'}
-      className={`aspect-video w-full bg-house object-cover ${className}`}
+      className={`aspect-video w-full rounded-xl bg-panel object-cover ${className}`}
     />
+  );
+}
+
+// A clean frame from the trailer, for large backgrounds. The box around it sets the size.
+export function Scene({ movie, className = '' }) {
+  return (
+    <div aria-hidden="true" className={`scene ${className}`}>
+      <img src={still(movie, `maxres${movie.scene}`)} width="1280" height="720" alt="" />
+    </div>
   );
 }

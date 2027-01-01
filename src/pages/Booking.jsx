@@ -3,11 +3,11 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { MAX_SEATS, SEAT_ROWS, SEATS_PER_ROW, theaters, TICKET_PRICE } from '../../backend/shared/catalog.js';
 import { bookingDates, isBookable, isReleased } from '../../backend/shared/shows.js';
 import { NotFound } from '../App';
-import Still from '../components/Still';
+import Still, { Scene } from '../components/Still';
 import Ticket from '../components/Ticket';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { canBook, findMovie, formatDay, rupees } from '../lib/movies';
+import { canBook, findMovie, formatDay, runtime, rupees } from '../lib/movies';
 import { downloadTicket } from '../lib/ticketPdf';
 
 const cities = [...new Set(theaters.map((t) => t.city))].sort();
@@ -107,10 +107,13 @@ function ChooseShow({ movie, show, onChoose }) {
   const inCity = theaters.filter((t) => t.city === city).sort((a, b) => (b === wanted) - (a === wanted));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
-      <div className="grid items-end gap-6 sm:grid-cols-[1fr_16rem]">
-        <h1 className="text-4xl sm:text-6xl">{movie.title}</h1>
-        <div className="hidden sm:block"><Still movie={movie} sizes="16rem" eager /></div>
+    <div className="page py-10">
+      <div className="grid items-center gap-x-6 gap-y-4 sm:grid-cols-[14rem_1fr]">
+        <div className="hidden sm:block"><Still movie={movie} sizes="14rem" eager /></div>
+        <div>
+          <h1 className="text-4xl sm:text-5xl">{movie.title}</h1>
+          <p className="mt-2 text-haze">{movie.language}, {movie.genre.join(', ').toLowerCase()}{movie.duration && `, ${runtime(movie.duration)}`}</p>
+        </div>
       </div>
 
       <div role="group" aria-label="Date" className="mt-8 flex gap-2 overflow-x-auto pb-2">
@@ -127,14 +130,14 @@ function ChooseShow({ movie, show, onChoose }) {
       </div>
 
       <h2 className="mt-10 text-2xl">Choose a show</h2>
-      <ul className="mt-4">
+      <ul className="mt-4 space-y-4">
         {inCity.map((theater) => {
           const open = theater.showtimes.some((time) => isBookable(date, time));
           return (
-            <li key={theater.id} className="grid gap-x-10 gap-y-4 border-t-[1.5px] border-ink py-6 md:grid-cols-[1fr_1.4fr]">
+            <li key={theater.id} className="panel grid gap-x-10 gap-y-4 p-5 sm:p-6 md:grid-cols-[1fr_1.4fr]">
               <div>
                 <h3 className="text-xl">{theater.name}</h3>
-                <p>{theater.address}</p>
+                <p className="text-haze">{theater.address}</p>
               </div>
               <div>
                 <div className="flex flex-wrap gap-2">
@@ -209,25 +212,25 @@ function ChooseSeats({ movie, show, seats, setSeats, onTaken, notice, setNotice,
   };
 
   return (
-    <div className="lights-down overflow-hidden bg-house pb-12 pt-8 text-paper">
+    <div className="overflow-hidden pb-4 pt-8">
       <div className="mx-auto max-w-2xl px-4">
-        <h1 className="text-3xl">Choose your seats</h1>
-        <p className="mt-2">
+        <h1 className="text-3xl sm:text-4xl">Choose your seats</h1>
+        <p className="mt-2 text-haze">
           {movie.title}, {show.theater.name}, {formatDay(show.date)} at {show.time}.{' '}
           <button className="link" onClick={onBack}>Change show</button>
         </p>
 
         <div className="relative mt-6">
           <div className="screen">
-            <div aria-hidden="true" className="screen-glow pointer-events-none absolute inset-x-0 top-36 sm:top-56"><Still movie={movie} sizes="320px" /></div>
-            <Still movie={movie} sizes="40rem" eager className="aspect-[21/9]!" />
+            <Scene movie={movie} className="screen-glow pointer-events-none absolute! inset-x-0 top-24 h-64 sm:top-44" />
+            <Scene movie={movie} />
           </div>
 
           {booked ? (
             <div role="group" aria-label="Seats, row A is nearest the screen" className="relative mx-auto max-w-lg space-y-1.5">
               {SEAT_ROWS.map((row) => (
                 <div key={row} className="grid grid-cols-[1.25rem_repeat(5,1fr)_0.75rem_repeat(5,1fr)] items-center gap-1 sm:gap-1.5">
-                  <span aria-hidden="true" className="text-sm font-semibold">{row}</span>
+                  <span aria-hidden="true" className="text-sm font-semibold text-haze">{row}</span>
                   {Array.from({ length: SEATS_PER_ROW }, (_, i) => {
                     const seat = `${row}${i + 1}`;
                     const taken = booked.includes(seat);
@@ -253,20 +256,20 @@ function ChooseSeats({ movie, show, seats, setSeats, onTaken, notice, setNotice,
           )}
         </div>
 
-        {error && <p role="alert" className="relative mt-6 font-semibold text-marigold">{error} Trying again by itself.</p>}
+        {error && <p role="alert" className="relative mt-6 font-semibold text-gold">{error} Trying again by itself.</p>}
 
         <ul className="relative mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
-          {[['Free', 'bg-[#333c85]'], ['Yours', 'bg-marigold'], ['Booked', 'border-[1.5px] border-[#333c85]']].map(([label, look]) => (
+          {[['Free', 'bg-[#454b7a]'], ['Yours', 'bg-gold'], ['Booked', 'border border-rail']].map(([label, look]) => (
             <li key={label} className="flex items-center gap-2"><span className={`size-4 rounded-t ${look}`} />{label}</li>
           ))}
         </ul>
 
-        <p role="status" className="relative mt-6 min-h-6 font-semibold text-marigold">{notice}</p>
+        <p role="status" className="relative mt-6 min-h-6 font-semibold text-gold">{notice}</p>
         <div className="relative mt-2 flex flex-wrap items-center justify-between gap-4">
           <p className="text-lg">
             {seats.length ? <><strong>{seats.join(', ')}</strong>, {rupees(seats.length * TICKET_PRICE)}</> : `${rupees(TICKET_PRICE)} a seat`}
           </p>
-          <button className="btn btn-gold" disabled={!seats.length} onClick={onNext}>Go to payment</button>
+          <button className="btn" disabled={!seats.length} onClick={onNext}>Go to payment</button>
         </div>
       </div>
     </div>
@@ -299,20 +302,20 @@ function Pay({ movie, show, seats, onBack, onTaken, onBooked }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-8">
-      <h1 className="text-5xl">Payment</h1>
-      <p className="mt-4 text-lg">
-        <strong>{movie.title}</strong>, {show.theater.name}, {formatDay(show.date)} at {show.time}. Seats {seats.join(', ')}.{' '}
+    <div className="page py-10"><div className="mx-auto max-w-xl">
+      <h1 className="text-4xl sm:text-5xl">Payment</h1>
+      <p className="mt-4 text-lg text-haze">
+        <strong className="text-light">{movie.title}</strong>, {show.theater.name}, {formatDay(show.date)} at {show.time}. Seats {seats.join(', ')}.{' '}
         {!busy && <button className="link" onClick={onBack}>Change seats</button>}
       </p>
 
-      <form onSubmit={pay} className="mt-8 max-w-md space-y-5">
+      <form onSubmit={pay} className="panel mt-8 space-y-5 p-5 sm:p-7">
         <div role="group" aria-label="Pay with" className="flex gap-2">
           {[['card', 'Card'], ['upi', 'UPI']].map(([key, label]) => (
             <button key={key} type="button" className="chip" aria-pressed={method === key} onClick={() => setMethod(key)}>{label}</button>
           ))}
         </div>
-        <p className="bg-marigold p-4">
+        <p className="rounded-xl border border-gold/50 p-4">
           This is a pretend payment and no money is taken. Do not type a real card or UPI ID.{' '}
           {method === 'card' ? 'The test card is filled in for you.' : 'A test ID is filled in for you.'}
         </p>
@@ -341,9 +344,9 @@ function Pay({ movie, show, seats, onBack, onTaken, onBooked }) {
 
         {error && <p role="alert" className="font-semibold text-stop">{error}</p>}
         <button className="btn w-full" disabled={busy}>{busy ? 'Booking your seats…' : `Pay ${total}`}</button>
-        <p>You can cancel up to 2 hours before the show.</p>
+        <p className="text-haze">You can cancel up to 2 hours before the show.</p>
       </form>
-    </div>
+    </div></div>
   );
 }
 
@@ -351,8 +354,8 @@ function Booked({ booking }) {
   const { user } = useAuth();
   const [error, setError] = useState('');
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-8">
-      <h1 className="text-5xl sm:text-6xl">Your seats are booked</h1>
+    <div className="page max-w-4xl py-12">
+      <h1 className="text-4xl sm:text-5xl">Your seats are booked</h1>
       <div className="mt-8"><Ticket booking={booking} /></div>
       <div className="mt-8 flex flex-wrap items-center gap-6">
         <button

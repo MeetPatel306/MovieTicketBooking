@@ -1,6 +1,6 @@
-import { Link, useSearchParams } from 'react-router';
-import Still from '../components/Still';
-import { canBook, comingSoon, formatDay, nowShowing, runtime } from '../lib/movies';
+import { useSearchParams } from 'react-router';
+import FilmCard, { filmGrid } from '../components/FilmCard';
+import { comingSoon, nowShowing } from '../lib/movies';
 
 const genres = [...new Set(nowShowing.flatMap((m) => m.genre))].sort();
 const languages = [...new Set(nowShowing.map((m) => m.language))].sort();
@@ -36,9 +36,9 @@ export default function Movies() {
     .sort(sorts[sort][1]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+    <div className="page py-10">
       <title>Movies now showing | QuickShow</title>
-      <h1 className="text-5xl sm:text-6xl">Movies</h1>
+      <h1 className="text-4xl sm:text-5xl">Movies</h1>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <label>
@@ -50,31 +50,13 @@ export default function Movies() {
         <Select label="Order" value={sort} onChange={set('sort')} options={Object.entries(sorts).map(([key, [label]]) => [key, label])} />
       </div>
 
-      <p role="status" className="mt-6">
+      <p role="status" className="mt-6 text-haze">
         {films.length === 0
           ? 'No film matches. Try fewer filters or another spelling.'
           : `${films.length} ${films.length === 1 ? 'film' : 'films'}`}
       </p>
 
-      <ul className="mt-6 grid gap-x-6 gap-y-12 sm:grid-cols-2">
-        {films.map((movie) => (
-          <li key={movie.id}>
-            <Link to={`/movie/${movie.id}`} className="group block">
-              <Still movie={movie} sizes="(min-width: 40rem) 34rem, 100vw" />
-              <h2 className="mt-4 text-2xl group-hover:underline sm:text-3xl">{movie.title}</h2>
-            </Link>
-            <p className="mt-1">
-              {movie.language}, {movie.genre.join(', ').toLowerCase()}
-              {movie.duration && `, ${runtime(movie.duration)}`}
-            </p>
-            {!canBook(movie) ? (
-              <p className="mt-3 font-semibold">In cinemas {formatDay(movie.releaseDate, { day: 'numeric', month: 'long' })}</p>
-            ) : (
-              <Link to={`/booking/${movie.id}`} className="btn mt-4">Book tickets</Link>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ul className={`mt-6 ${filmGrid}`}>{films.map((movie) => <FilmCard key={movie.id} movie={movie} />)}</ul>
     </div>
   );
 }
